@@ -1,0 +1,938 @@
+[
+ {
+  "lec": 1,
+  "section": 1,
+  "sectionTitle": "RAG Foundations",
+  "title": "RAG Fundamentals",
+  "key": "CH01_rag-fundamentals",
+  "duration": "8:55",
+  "description": "What retrieval-augmented generation is, why it exists, the RAG flow and its four building blocks, common pitfalls, and a tiny RAG pipeline in plain Python with citations.",
+  "drive": {
+   "video": "1o1VDeNBWrhjHWnRQ7xdnxXnZPGFgsV3Q",
+   "pptx": "19bqQcW89BXjUqbj85GkTplfJMeUMhACn",
+   "script": "1RfTi8wX7InagEYVoBcBdw7Fr1eZEi5OS",
+   "pdf": "1hA4ao8xvOFK7hsO8MFkImA605eg0pEEw",
+   "labZip": "1lZ9_ZFAnd5fcLnGzG-oZm6jKbDq8miQW"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Retrieval-Augmented Generation (RAG) is an architecture in which an application retrieves relevant information from an external knowledge source and supplies that evidence to a language model while it prepares a response. Instead of relying only on information encoded in model parameters, the application can consult private, current, domain-specific, or frequently changing content at answer time.",
+   "why": [
+    "Model training data can be incomplete, outdated, or unrelated to an organization's private knowledge.",
+    "A model can produce plausible statements that are not supported by the available evidence.",
+    "RAG provides a path to trace answers to source passages and update knowledge without retraining the language model.",
+    "It separates knowledge management from language generation, making each layer easier to test and govern."
+   ],
+   "flow": [
+    "User asks a question",
+    "Retriever searches trusted knowledge",
+    "Relevant passages are selected",
+    "Question + evidence go to the model",
+    "Grounded answer and references return"
+   ],
+   "pitfalls": [
+    "RAG does not guarantee correctness: poor retrieval can supply irrelevant evidence.",
+    "A citation does not prove a claim is supported; citation quality must be checked.",
+    "RAG is not always needed. A deterministic database lookup or ordinary application logic may be better for structured facts."
+   ],
+   "best": [
+    "Choose RAG when answers depend on a changing or private body of unstructured knowledge.",
+    "Keep source documents and their versions traceable.",
+    "Separate retrieval quality from answer quality during debugging.",
+    "Provide an explicit no-evidence behavior instead of forcing an answer."
+   ],
+   "take": "RAG connects a language model to trusted external knowledge at answer time. Its quality depends on the complete path: source quality, retrieval, context construction, generation, and evaluation."
+  }
+ },
+ {
+  "lec": 2,
+  "section": 1,
+  "sectionTitle": "RAG Foundations",
+  "title": "RAG Architecture",
+  "key": "CH02_rag-architecture",
+  "duration": "9:31",
+  "description": "The two cooperating pipelines of a RAG system, offline indexing and online answering, its six components, the governance and observability layers, common pitfalls, and a two-pipeline demo in plain Python with access control and citation checks.",
+  "drive": {
+   "video": "1KfyZj1DDyZbUUUzI3VQj-6zZvlmeYnyn",
+   "pptx": "1xAh2f2W29g80DOh6pBUsFO7_xVe-wM5R",
+   "script": "1m2JOhWKW6K6s8I_hbe6-Qjc2Hvyp9CzZ",
+   "pdf": "19r4O8RID7LhAtVAEhi7veS87p8WVNS_1",
+   "labZip": "1bz6uznI_XmdRvbCLqio8ggLLT_ScuF4y"
+  },
+  "code": true,
+  "notes": {
+   "concept": "A RAG system has two cooperating pipelines. The indexing pipeline prepares knowledge before users ask questions. The retrieval-and-generation pipeline runs when a question arrives. This separation allows documents to be processed in batches while user requests remain responsive.",
+   "why": [
+    "Indexing is usually compute-intensive and can run asynchronously.",
+    "Online retrieval must be low-latency and respect user permissions.",
+    "Separating the pipelines makes failures easier to isolate and components easier to replace.",
+    "The architecture supports multiple sources, retrieval methods, and generation models."
+   ],
+   "flow": [
+    "Sources → parse → clean → chunk → embed → index",
+    "User query → authenticate → retrieve → filter → rank",
+    "Evidence + question → prompt → generate → validate → answer"
+   ],
+   "pitfalls": [
+    "Treating the vector database as the whole RAG system.",
+    "Mixing ingestion and query-time responsibilities in one fragile process.",
+    "Failing to preserve source IDs, page numbers, version, and ACL metadata.",
+    "Assuming that model instructions can replace retrieval-time security controls."
+   ],
+   "best": [
+    "Version the parser, chunker, embedding model, and index.",
+    "Make ingestion idempotent and support incremental updates.",
+    "Use timeouts, retries, and fallbacks around external dependencies.",
+    "Trace each answer to the exact source chunks used."
+   ],
+   "take": "Think in two pipelines: prepare knowledge offline; retrieve, ground, and answer online. Identity, evaluation, and operations cut across both."
+  }
+ },
+ {
+  "lec": 3,
+  "section": 1,
+  "sectionTitle": "RAG Foundations",
+  "title": "RAG Workflow: Step by Step",
+  "key": "CH03_rag-workflow-step-by-step",
+  "duration": "8:49",
+  "description": "The six stages of the online RAG request lifecycle: receive, rewrite, retrieve, filter and re-rank, build context, generate and validate. Includes trace IDs, a no-result path, common pitfalls, and a fully logged workflow in plain Python.",
+  "drive": {
+   "video": "1tc__d7SZg8Adzm7ifdDgmDnaNQZTiu2v",
+   "pptx": "1XsQ1H1DI_PcDL7VW-Ptqg5sGke_kNItI",
+   "script": "1lALPtKB9kWpd4PmzqN6NhwroxUU5z6q4",
+   "pdf": "1bsKho41GYM-GwQZ4iQ-Bzc_7eEE8N26t",
+   "labZip": "1Kg6mYcMq9BnVWpEXAyRSoJ5MnTEzsfTx"
+  },
+  "code": true,
+  "notes": {
+   "concept": "The online workflow turns a natural-language request into a grounded response. A robust implementation does more than vector search: it authenticates the caller, interprets intent, applies filters, retrieves candidates, ranks evidence, constructs a bounded context, generates an answer, and validates the result.",
+   "why": [
+    "A defined sequence makes the system observable and testable.",
+    "Query rewriting and metadata filtering can improve the quality of the candidate set.",
+    "Re-ranking can improve ordering before context is assembled.",
+    "Post-generation checks can catch missing citations, unsupported claims, or unsafe output."
+   ],
+   "flow": [
+    "1 · Receive question + identity",
+    "2 · Rewrite / route query",
+    "3 · Retrieve candidates",
+    "4 · Filter + re-rank",
+    "5 · Build evidence context",
+    "6 · Generate + validate"
+   ],
+   "pitfalls": [
+    "Skipping authentication until after retrieval.",
+    "Passing too many chunks and burying the useful passage.",
+    "Losing citation IDs while concatenating context.",
+    "Returning a confident answer when retrieval returns no evidence."
+   ],
+   "best": [
+    "Log each stage separately with a shared trace ID.",
+    "Keep a no-result and low-confidence path.",
+    "Set explicit candidate counts and context budgets.",
+    "Measure total latency as well as stage latency."
+   ],
+   "take": "A reliable RAG answer is the output of a controlled workflow—not a single vector search followed by a model call."
+  }
+ },
+ {
+  "lec": 4,
+  "section": 1,
+  "sectionTitle": "RAG Foundations",
+  "title": "Data Sources & Ingestion",
+  "key": "CH04_data-sources-ingestion",
+  "duration": "9:15",
+  "description": "How a RAG system collects content from documents, web pages, databases, and APIs; preprocessing and metadata; provenance and lineage; incremental ingestion with checksums; common pitfalls; and a four-source ingestion pipeline in plain Python.",
+  "drive": {
+   "video": "1LPJLMI4k3qfrKWJq1tZ4CXepUIqn_arl",
+   "pptx": "1DPf8QW1S-pnOWq4sK2grTeYz9tR9kQsU",
+   "script": "1Q6A1uSV9KVLKQmMli9C2DKZ_DrqPVKHQ",
+   "pdf": "1lh7B8wKUyfgx0tdlmcj_G7rQjXJWVn9d",
+   "labZip": "13_7L4Mf0pCAahFSIvP1aYQsT-MPGxbmj"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Data ingestion collects content from source systems and converts it into a consistent, searchable representation. Sources may include PDFs, office documents, text, web pages, database records, APIs, object storage, and internal knowledge repositories. The ingestion pipeline should preserve where each fact came from and whether it is current and authorized.",
+   "why": [
+    "A broad source strategy lets the system answer questions across knowledge silos.",
+    "Consistent preprocessing reduces noise and improves downstream retrieval.",
+    "Provenance makes citations, audits, updates, and deletion possible.",
+    "Incremental ingestion avoids rebuilding the entire knowledge base for every change."
+   ],
+   "flow": [
+    "Connect sources",
+    "Load + extract",
+    "Normalize + clean",
+    "Preserve structure + metadata",
+    "Chunk + embed",
+    "Write index + lineage"
+   ],
+   "pitfalls": [
+    "Treating scanned PDFs as ordinary text files without OCR.",
+    "Flattening tables so values become detached from row or column labels.",
+    "Ignoring source updates and deleted records.",
+    "Indexing content without permission or retention metadata."
+   ],
+   "best": [
+    "Retain original files and parser versions for reprocessing.",
+    "Use checksums or source version IDs to detect changes.",
+    "Track failed, partial, and successful ingestion jobs.",
+    "Validate extraction quality on representative documents."
+   ],
+   "take": "Ingestion is a data-engineering discipline. Preserve meaning, metadata, permissions, and lineage before creating vectors."
+  }
+ },
+ {
+  "lec": 5,
+  "section": 2,
+  "sectionTitle": "Core Building Blocks",
+  "title": "Document Chunking",
+  "key": "CH05_document-chunking",
+  "duration": "8:45",
+  "description": "What chunking is and why it matters for retrieval; fixed-size, recursive, semantic, and hierarchical strategies; overlap and chunk metadata; common pitfalls; and a comparison of fixed-size and structure-aware chunking in plain Python with parent-child retrieval.",
+  "drive": {
+   "video": "1diF-EM_3Jb9_cWnHj5l5p4Zc5s2rrC1c",
+   "pptx": "1t1HIU6pRmm6hvqeXTiJxFao3nJA0zJMo",
+   "script": "1evfZbzYbXFGNNj19i0SvGmfQ18yLh4O8",
+   "pdf": "1Dy2kbJ8OSFT7iXKKkg3fICQbgwXEsD6a",
+   "labZip": "14cEHq4Nj4ROFAzzifjkcM_GSm6dXjKjZ"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Chunking divides a document into smaller passages that can be embedded and retrieved independently. Good chunks are large enough to preserve meaning but focused enough to match a question. Chunk boundaries should follow the structure of the source whenever possible.",
+   "why": [
+    "Smaller focused passages can improve retrieval precision.",
+    "Chunking allows long documents to fit within embedding and generation constraints.",
+    "Overlap can preserve context when a concept spans a boundary.",
+    "Structure-aware chunks make citations and source navigation more useful."
+   ],
+   "flow": [
+    "Document + layout",
+    "Detect headings / tables / paragraphs",
+    "Split by semantic structure",
+    "Add measured overlap",
+    "Attach parent + source metadata",
+    "Validate chunk quality"
+   ],
+   "pitfalls": [
+    "Choosing chunk size solely by a generic recommendation.",
+    "Splitting a table row from its header or a warning from the procedure it qualifies.",
+    "Creating fragments that depend on missing previous paragraphs.",
+    "Using excessive overlap and returning near-duplicate passages."
+   ],
+   "best": [
+    "Start with a measured baseline, then test different sizes and overlap values.",
+    "Use structure-aware splitting for manuals, policies, and technical documentation.",
+    "Keep chunks self-contained and preserve parent-child relationships.",
+    "Evaluate chunking with real questions and known relevant passages."
+   ],
+   "take": "The best chunk is not merely short; it is a coherent, traceable unit that contains enough context to answer a likely question."
+  }
+ },
+ {
+  "lec": 6,
+  "section": 2,
+  "sectionTitle": "Core Building Blocks",
+  "title": "Embedding Models",
+  "key": "CH06_embedding-models",
+  "duration": "8:47",
+  "description": "What embeddings are and why they enable semantic retrieval; document and query embeddings; dimensions, normalization, domain fit, versioning, and re-embedding; common pitfalls; and a toy embedding model in plain Python that matches paraphrases and refuses to mix model versions.",
+  "drive": {
+   "video": "1cqEr3exLjm0-fvrF865CAvzEmdjF6ziy",
+   "pptx": "1FqA-aoHF3MD4ccgC4-Nfb5xaAkhemFJh",
+   "script": "1ADe8zqhjfujH9PTV9yNOeEe570O73J4B",
+   "pdf": "1ZREtslWLkSUd7Xu4OZwSdyusNhty6SU2",
+   "labZip": "1ntlgn8GVVypJFQf9KM08skpRw--0AtTZ"
+  },
+  "code": true,
+  "notes": {
+   "concept": "An embedding model maps a piece of text into a vector—a list of numbers. Texts with related meaning tend to have vectors that are close under a chosen similarity measure. Embeddings allow retrieval to find paraphrases and conceptually related passages even when they do not share exact words.",
+   "why": [
+    "Users and documents often express the same idea with different wording.",
+    "Semantic retrieval can find relevant passages beyond literal keyword matches.",
+    "Embeddings make large-scale nearest-neighbor search possible.",
+    "A consistent embedding space supports indexing and query-time retrieval."
+   ],
+   "flow": [
+    "Chunk text",
+    "Apply consistent preprocessing",
+    "Embedding model",
+    "Vector + model metadata",
+    "Store in vector index",
+    "Embed query with compatible model"
+   ],
+   "pitfalls": [
+    "Mixing vectors generated by incompatible models in one index.",
+    "Assuming high similarity means the passage answers the question.",
+    "Ignoring language or domain performance.",
+    "Changing preprocessing without tracking the index version."
+   ],
+   "best": [
+    "Evaluate candidate models on a representative query set.",
+    "Use the same intended embedding configuration for documents and queries.",
+    "Store vectors with source IDs and model metadata.",
+    "Plan re-embedding and rollback before changing models."
+   ],
+   "take": "Embeddings provide a semantic search representation. Model selection and version consistency are foundational to retrieval quality."
+  }
+ },
+ {
+  "lec": 7,
+  "section": 2,
+  "sectionTitle": "Core Building Blocks",
+  "title": "Vector Databases",
+  "key": "CH07_vector-databases",
+  "duration": "8:44",
+  "description": "What a vector database does in a RAG system: upserts with stable IDs, nearest-neighbor search, metadata filters, updates and deletes, index design and operations, with a tiny in-memory vector store in plain Python.",
+  "drive": {
+   "video": "1TeCrL2KNO1tpfeAkUy7nN8N5DzgEunbv",
+   "pptx": "1gzRkMiLlnt12gPXlI--JOQSHgF5lmNgO",
+   "script": "1CDSf_F8zcGuJ1EvdQFaohAJfQiO9G1_b",
+   "pdf": "1_BP6DD5Zvu0MVUgcTHVXGYhPCwEAYxIu",
+   "labZip": "1XeRse-2BXh2NhdPo57AcmPYIoBtO8p6Z"
+  },
+  "code": true,
+  "notes": {
+   "concept": "A vector database or vector-capable search engine stores embeddings and supports nearest-neighbor search. In a RAG system, each vector is associated with a chunk identifier and metadata that points back to the original source. Production selection depends on scale, filtering, reliability, operations, and integration needs.",
+   "why": [
+    "Efficient nearest-neighbor search avoids scanning every vector for each query.",
+    "Metadata filters narrow search to the correct tenant, date, category, or permission scope.",
+    "Indexes support larger collections and controlled latency.",
+    "Upsert and delete operations keep the knowledge base synchronized with source systems."
+   ],
+   "flow": [
+    "Chunk + embedding",
+    "Upsert vector + metadata",
+    "Build / update ANN index",
+    "Query vector + filters",
+    "Top-k matches",
+    "Fetch original chunk text"
+   ],
+   "pitfalls": [
+    "Storing vectors without original text or source references.",
+    "Treating metadata filters as optional when they enforce access boundaries.",
+    "Ignoring index build time, memory, backups, and deletion behavior.",
+    "Assuming all vector stores have identical filter and ranking semantics."
+   ],
+   "best": [
+    "Benchmark with realistic vector counts and filter selectivity.",
+    "Use stable IDs and idempotent upserts.",
+    "Keep metadata schema versioned and validated.",
+    "Test deletion, backup restore, and tenant isolation."
+   ],
+   "take": "The vector store is a retrieval component, not the knowledge itself. Keep source text, metadata, permissions, and lifecycle synchronized."
+  }
+ },
+ {
+  "lec": 8,
+  "section": 2,
+  "sectionTitle": "Core Building Blocks",
+  "title": "Similarity Search",
+  "key": "CH08_similarity-search",
+  "duration": "8:48",
+  "description": "How similarity search ranks candidates: cosine similarity, dot product and Euclidean distance, top-k, thresholds and diversification, with a plain Python demo that shows three metrics giving three different rankings.",
+  "drive": {
+   "video": "1-VMIp-e8x4KVynmxtK2B9Oajbx2bij7a",
+   "pptx": "1iAJOJYd0bJHDZJujakLldueN9Rm2Oun7",
+   "script": "1FE1HLh7x9rdqqzSRboKq16o1P3YkFgjY",
+   "pdf": "1UPGCZHGrT2dfkJDmgRQMny5VArR3AKIR",
+   "labZip": "16maQG3OCWtmMwTIYgzrt8FLvNmTYoG7T"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Similarity search compares a query vector with stored vectors and ranks candidates. Common measures include cosine similarity, dot product, and Euclidean distance. The meaning of a score depends on the metric, vector normalization, and embedding model; scores should not be treated as universal confidence values.",
+   "why": [
+    "Similarity ranking is the core operation behind dense retrieval.",
+    "Different metrics can produce different rankings depending on vector properties.",
+    "Top-k controls the balance between retrieving enough evidence and adding noise.",
+    "Understanding score behavior helps tune retrieval and diagnose weak matches."
+   ],
+   "flow": [
+    "User query",
+    "Embed query",
+    "Compare with indexed vectors",
+    "Rank by configured metric",
+    "Select top-k",
+    "Inspect relevance + diversity"
+   ],
+   "pitfalls": [
+    "Comparing scores across different embedding models as if they were calibrated.",
+    "Using one arbitrary threshold for all question types.",
+    "Selecting too few candidates and missing evidence, or too many and overwhelming generation.",
+    "Confusing semantic similarity with factual support."
+   ],
+   "best": [
+    "Tune metric and top-k against a golden query set.",
+    "Inspect false positives and false negatives, not just average scores.",
+    "Use a re-ranker or hybrid search when first-stage similarity is insufficient.",
+    "Treat similarity as a ranking signal, not a truth score."
+   ],
+   "take": "Similarity search finds nearby vectors. Retrieval quality still depends on candidate relevance, metadata constraints, ranking, and evidence verification."
+  }
+ },
+ {
+  "lec": 9,
+  "section": 3,
+  "sectionTitle": "Retrieval and Generation",
+  "title": "Retrieval Techniques",
+  "key": "CH09_retrieval-techniques",
+  "duration": "8:57",
+  "description": "Dense, sparse and hybrid retrieval, plus multi-query, metadata-aware and parent retrieval, with a plain Python demo of BM25 keyword search, a meaning-based stand-in for embeddings, and Reciprocal Rank Fusion.",
+  "drive": {
+   "video": "1Ufa5IT_e2i3D_slCXgX7DOQvTNUnT_Uf",
+   "pptx": "1vznE9nrjf7MmNsY5rgL0NVrX7k-a0jc5",
+   "script": "1A2UvXOs7lTphQGo3dchQsamCZfRmAPOh",
+   "pdf": "1Sd64qLT3GQbh2ioz89fBKMBlcBQ-CF8r",
+   "labZip": "1qMCzI7ugfP_Qz888nDlun3obLR4Kc8Zn"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Retrieval techniques determine which documents or chunks are selected for a query. Dense retrieval uses semantic vectors; sparse retrieval uses token matching such as BM25. Hybrid retrieval combines their strengths. Additional strategies include multi-query retrieval, metadata-aware search, and parent-document retrieval.",
+   "why": [
+    "Different questions require different matching behavior.",
+    "Exact identifiers and rare terms may be missed by semantic search alone.",
+    "Paraphrases may be missed by literal keyword search alone.",
+    "Retrieval strategy affects both answer quality and system cost."
+   ],
+   "flow": [
+    "Interpret question",
+    "Dense semantic search",
+    "Sparse keyword search",
+    "Fuse + deduplicate",
+    "Apply filters / retrieve parents",
+    "Return candidate set"
+   ],
+   "pitfalls": [
+    "Assuming hybrid search always beats a well-tuned single retriever.",
+    "Merging raw scores from different retrievers without calibration.",
+    "Generating too many query variants and multiplying noise and cost.",
+    "Failing to deduplicate overlapping chunks."
+   ],
+   "best": [
+    "Build a benchmark with semantic questions and exact-identifier questions.",
+    "Compare dense-only, sparse-only, and hybrid results.",
+    "Use rank fusion when score scales are not directly comparable.",
+    "Record which retrieval path found each candidate."
+   ],
+   "take": "Choose retrieval based on the query and corpus. Dense, sparse, hybrid, and structural methods are complementary tools."
+  }
+ },
+ {
+  "lec": 10,
+  "section": 3,
+  "sectionTitle": "Retrieval and Generation",
+  "title": "Re-ranking",
+  "key": "CH10_re-ranking",
+  "duration": "8:29",
+  "description": "Two-stage retrieval: a fast first stage for recall and a careful re-ranker for precision. Cross-encoders, candidate depth, score fusion, diversity, context selection and failure diagnosis, with a plain Python demo.",
+  "drive": {
+   "video": "16PgBSyoLumKVFOs8Ulk3_-lRG36k-8qy",
+   "pptx": "1OUEQvDsRyHvR7MupIQMwvcKQhqCMT6tN",
+   "script": "1o_72eDGGrr_UU22J7YheXpQ8R-9wKNhx",
+   "pdf": "1eiq8Z3iLxQD4WhrETZCCIpjUmL2Gbp_P",
+   "labZip": "1rcexi6N-SRFfHgj536g-mOIT0nKWWu7L"
+  },
+  "code": true,
+  "notes": {
+   "concept": "A first-stage retriever is optimized for speed and recall. A re-ranker takes the candidate passages and scores them more carefully against the query. Cross-encoders are a common approach: they process the query and passage together, allowing detailed interaction between their tokens.",
+   "why": [
+    "Initial retrieval may return semantically related but non-answering passages.",
+    "A stronger second-stage model can distinguish subtle differences in relevance.",
+    "Better ordering helps fit the strongest evidence into a limited context window.",
+    "Re-ranking can improve precision without requiring a more expensive search over the entire corpus."
+   ],
+   "flow": [
+    "Retrieve broad candidate pool",
+    "Pair query with each candidate",
+    "Relevance scoring model",
+    "Sort by score",
+    "Deduplicate / diversify",
+    "Select context passages"
+   ],
+   "pitfalls": [
+    "Re-ranking too few candidates to recover relevant evidence.",
+    "Assuming a high score proves factual correctness.",
+    "Adding so many candidates that latency becomes unacceptable.",
+    "Ignoring diversity and allowing one long document to dominate."
+   ],
+   "best": [
+    "Measure recall before re-ranking and ranking quality after re-ranking.",
+    "Tune candidate depth and final context count together.",
+    "Cache or batch scoring when appropriate.",
+    "Keep source authority and freshness rules explicit."
+   ],
+   "take": "Re-ranking improves the order of retrieved candidates. It cannot recover a relevant passage that the first-stage retriever never found."
+  }
+ },
+ {
+  "lec": 11,
+  "section": 3,
+  "sectionTitle": "Retrieval and Generation",
+  "title": "Prompt Engineering for RAG",
+  "key": "CH11_prompt-engineering-for-rag",
+  "duration": "8:51",
+  "description": "How to design a RAG prompt: trusted instructions, evidence boundaries, stable citation IDs, grounding and conflict rules, abstaining, and output format, with a plain Python demo that builds a versioned prompt and validates citations.",
+  "drive": {
+   "video": "131oVA-18RERhTx3dOZS0kpb1iQJ_dETs",
+   "pptx": "1c3fG-4FaM8pU8DMw3zASmtqL1_k2Cr-P",
+   "script": "12_s1iSaNIMk7sWO_w36VvrvJkpd_ZLCR",
+   "pdf": "1BYvCSxMsmYOnhhvjcHzAmczshWuvVXA_",
+   "labZip": "11IZfsMlY8AWHEAY8whZ0T-rTmwzN1T-S"
+  },
+  "code": true,
+  "notes": {
+   "concept": "A RAG prompt combines system-level behavior rules, the user question, retrieved passages, source identifiers, and output requirements. Prompt design should clearly distinguish trusted instructions from untrusted retrieved content and define how the model should handle missing or conflicting evidence.",
+   "why": [
+    "The model needs to know which information is evidence and which is the task.",
+    "Explicit grounding rules reduce unsupported elaboration.",
+    "Structured citations make responses auditable.",
+    "A consistent prompt supports reproducible evaluation and safer behavior."
+   ],
+   "flow": [
+    "Trusted instructions",
+    "User question + intent",
+    "Retrieved evidence blocks",
+    "Citation/source map",
+    "Grounding + format rules",
+    "Answer / abstain"
+   ],
+   "pitfalls": [
+    "Putting retrieved text in the same prompt area as trusted instructions without clear boundaries.",
+    "Asking for citations without giving stable citation IDs.",
+    "Using a vague “be accurate” instruction instead of testable grounding rules.",
+    "Overloading the prompt with irrelevant chunks."
+   ],
+   "best": [
+    "Keep prompts versioned and covered by regression tests.",
+    "Use clear delimiters and structured evidence records.",
+    "Test no-answer, conflicting-source, and malicious-document cases.",
+    "Keep the prompt focused; solve retrieval problems in retrieval."
+   ],
+   "take": "A strong RAG prompt defines evidence boundaries, citation behavior, uncertainty, and output requirements. It cannot compensate for missing or poor evidence."
+  }
+ },
+ {
+  "lec": 12,
+  "section": 3,
+  "sectionTitle": "Retrieval and Generation",
+  "title": "Advanced RAG Techniques",
+  "key": "CH12_advanced-rag-techniques",
+  "duration": "9:10",
+  "description": "Query decomposition, query expansion, hypothetical-document retrieval, contextual chunking, context compression and adaptive retrieval, when to use each, and a plain-Python pipeline that plans, compresses and checks coverage.",
+  "drive": {
+   "video": "1Q_uf2r5ttCqLYO0Kuj_hofJmJ1zi4FE2",
+   "pptx": "1BKARauYlcVSBV1yFHMCkkqhbHHz6Q7Az",
+   "script": "1vvnEipzkNMPogQ4LWu9vxkq28BUPt0ah",
+   "pdf": "1DX1h86zEHkmUwUHirAykJqKSJ_XkZJKL",
+   "labZip": "1ncu2O20zX0IMWplMoDpaXvA4a249b0mO"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Advanced RAG techniques improve how questions are interpreted, how evidence is discovered, and how context is assembled. They should be introduced to address measured failure modes rather than added simply because they are available.",
+   "why": [
+    "Complex questions may require several retrieval steps or sources.",
+    "A short query may omit important context from the conversation.",
+    "Long retrieved passages may need careful compression or parent context.",
+    "Adaptive retrieval can avoid unnecessary calls for simple questions while escalating difficult ones."
+   ],
+   "flow": [
+    "Classify request complexity",
+    "Rewrite / decompose query",
+    "Retrieve from selected sources",
+    "Expand context or parent sections",
+    "Compress + deduplicate evidence",
+    "Validate coverage before generation"
+   ],
+   "pitfalls": [
+    "Expanding queries so broadly that irrelevant material overwhelms results.",
+    "Compressing away conditions, dates, or exceptions.",
+    "Treating generated hypothetical text as factual evidence.",
+    "Adding multi-step retrieval without measuring its added value."
+   ],
+   "best": [
+    "Introduce one advanced technique at a time and evaluate it against a baseline.",
+    "Keep the original user question attached to every sub-query.",
+    "Preserve citation lineage through compression and synthesis.",
+    "Use a clarifying question when ambiguity cannot be resolved safely."
+   ],
+   "take": "Advanced RAG is a set of targeted improvements. Add complexity only when evaluation shows a specific retrieval or context problem."
+  }
+ },
+ {
+  "lec": 13,
+  "section": 4,
+  "sectionTitle": "Advanced Patterns and Production",
+  "title": "Agentic RAG",
+  "key": "CH13_agentic-rag",
+  "duration": "8:44",
+  "description": "How an agent extends RAG with planning, tool selection, state, control and orchestration, why autonomy must be bounded, and a plain-Python agent with allowed tools, a step budget, revised searches and cited synthesis.",
+  "drive": {
+   "video": "14FrVBjrdmRytPTNeDCVk9Ozk3wiOkedx",
+   "pptx": "1rTWK_HqsrizEDWVd_-t08_U0-hOS-H_a",
+   "script": "1bh3KwKLe5HgvlBfotRg-LmpgNxX10mDg",
+   "pdf": "1eIUv1k6QGq7iXWoZ0ONmTgTip5Cwnle-",
+   "labZip": "1kVnjbzQgu7UaSNn6yzrs9eezj6FFzalA"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Agentic RAG extends a retrieval pipeline with an agent that can plan, choose tools, inspect intermediate results, and decide whether another action is needed. The agent may call retrieval more than once, query structured systems, or delegate bounded tasks. It should operate under explicit permissions and a controlled execution policy.",
+   "why": [
+    "Some questions require several dependent searches or actions.",
+    "A single retrieval pass may not cover all parts of a complex task.",
+    "Tools can provide structured or current data that is not in a document index.",
+    "An agent can evaluate intermediate evidence and refine its plan."
+   ],
+   "flow": [
+    "User goal",
+    "Agent plans steps",
+    "Choose retrieval / tool",
+    "Inspect result",
+    "Continue, revise, or stop",
+    "Synthesize sourced response"
+   ],
+   "pitfalls": [
+    "Giving an agent broad tools or credentials it does not need.",
+    "Allowing untrusted documents to direct tool calls.",
+    "Running repeated searches without a stopping condition.",
+    "Losing provenance when several tools contribute to one answer."
+   ],
+   "best": [
+    "Use least-privilege tools and validate every action's arguments.",
+    "Set step, time, and cost budgets with explicit stop conditions.",
+    "Require confirmation for consequential external actions.",
+    "Log tool calls, evidence, decisions, and final citations."
+   ],
+   "take": "Agentic RAG adds planning and action to retrieval. Reliability depends on bounded autonomy, permission checks, provenance, and clear stopping rules."
+  }
+ },
+ {
+  "lec": 14,
+  "section": 4,
+  "sectionTitle": "Advanced Patterns and Production",
+  "title": "Graph RAG & Knowledge Graphs",
+  "key": "CH14_graph-rag-knowledge-graphs",
+  "duration": "8:58",
+  "description": "How knowledge graphs represent entities and relationships, entity resolution, graph construction with provenance, multi-hop graph retrieval combined with text evidence, and a plain-Python outage impact analysis.",
+  "drive": {
+   "video": "1Chcq9Ebw3Kkybge7y7sZ0oS5YzqnvpTD",
+   "pptx": "1WlEUWl0CVtqfaBy-635s4SKpQO3nPtn3",
+   "script": "1VNtC3cy_rJupcnNWUKoG-W-cLKXYsWBt",
+   "pdf": "1Ole4_l1vob9FA4SAypIyzm_zorKuoUv5",
+   "labZip": "1j8BT8ysg2rPFu6PrBwlng9r-ANho0AXg"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Graph-based retrieval represents knowledge as entities and relationships rather than only independent text chunks. A graph can connect people, products, policies, events, systems, and concepts. Retrieval can then traverse relationships to answer questions that require multiple linked facts. Text passages remain important evidence for explanations and citations.",
+   "why": [
+    "Some questions depend on relationships spread across several documents.",
+    "Entity links can connect alternate names and references to the same concept.",
+    "Graph traversal supports multi-hop questions and relationship discovery.",
+    "A graph can complement vector search rather than replace it."
+   ],
+   "flow": [
+    "Documents + structured data",
+    "Extract entities + relations",
+    "Resolve identities",
+    "Build graph + link source evidence",
+    "Query graph / vector index",
+    "Synthesize with citations"
+   ],
+   "pitfalls": [
+    "Extracting incorrect relationships and treating them as certain facts.",
+    "Building a graph without source provenance or update rules.",
+    "Assuming every domain needs a graph database.",
+    "Returning a relationship path without the documents that support it."
+   ],
+   "best": [
+    "Start with a small, well-defined ontology and important relationship types.",
+    "Store provenance and confidence on extracted facts.",
+    "Validate entity resolution and graph updates.",
+    "Use graph retrieval for relational questions and vector retrieval for semantic passage discovery."
+   ],
+   "take": "Graph RAG is valuable when relationships and multi-hop reasoning matter. Combine graph structure with source-grounded text evidence."
+  }
+ },
+ {
+  "lec": 15,
+  "section": 4,
+  "sectionTitle": "Advanced Patterns and Production",
+  "title": "RAG with Python Orchestration",
+  "key": "CH15_rag-with-python-orchestration",
+  "duration": "9:13",
+  "description": "How a Python orchestration layer connects loaders, splitters, embeddings, vector stores, retrievers and generation chains behind small interfaces, why to keep frameworks at the edges, and a modular, tested RAG app in plain Python.",
+  "drive": {
+   "video": "1JzmE8vh2zgQMtkgGpoZjmg6nWt_HtXno",
+   "pptx": "1iGCJKywTMo2lr5fJmHNpza6d9nsMDpeT",
+   "script": "1LUvS7Glp0yh-qlFUu1o55Dz65qcq7wzy",
+   "pdf": "1vmX-A5PwLqr28CEVxk26KtwiabLp7NQF",
+   "labZip": "12QZEkZdJKPk8AmkyGyiQ_cVydyGvRNvW"
+  },
+  "code": true,
+  "notes": {
+   "concept": "A Python orchestration layer connects ingestion and query-time components. It coordinates document loading, text splitting, embedding calls, vector storage, retriever configuration, prompt assembly, and model invocation. The framework is an implementation aid; the architecture and interfaces should remain understandable independently of any one library.",
+   "why": [
+    "Reusable components reduce repetitive integration code.",
+    "A modular chain makes it easier to swap parsers, embedding models, stores, and generators.",
+    "Runnable pipelines support testing and observability at each stage.",
+    "Python has a mature ecosystem for document processing, APIs, and machine learning."
+   ],
+   "flow": [
+    "Load documents",
+    "Split into chunks",
+    "Create embeddings",
+    "Persist vector + metadata",
+    "Configure retriever",
+    "Retrieve → prompt → generate"
+   ],
+   "pitfalls": [
+    "Copying an old tutorial without checking current package APIs and versions.",
+    "Coupling application business logic to framework-specific object types everywhere.",
+    "Ignoring async execution, retries, timeouts, and batch ingestion.",
+    "Returning only answer text and discarding source documents."
+   ],
+   "best": [
+    "Pin and test dependency versions.",
+    "Wrap framework components behind small application interfaces.",
+    "Keep ingestion and query execution in separate modules.",
+    "Add unit tests for parsing, chunking, filters, citations, and no-answer behavior."
+   ],
+   "take": "Use orchestration libraries to accelerate integration, but keep your RAG architecture modular, testable, and independent of framework internals."
+  }
+ },
+ {
+  "lec": 16,
+  "section": 4,
+  "sectionTitle": "Advanced Patterns and Production",
+  "title": "Production RAG System Design",
+  "key": "CH16_production-rag-system-design",
+  "duration": "9:23",
+  "description": "What separates a prototype from a production RAG service: service boundaries, scalability, reliability, security, versioning and deployment, plus a plain-Python demo of versioned index rollout, permission-aware caching, retries with backoff, graceful degradation and latency percentiles.",
+  "drive": {
+   "video": "1ZGYzZU2uaEmDWp0XhnA1h7r8o2zNRhVw",
+   "pptx": "1ARbXvJq2pDihthHsYPDmGCsutScM1kDj",
+   "script": "1sKot6XK7eianfylhDqL9Q2IObAbdVrWA",
+   "pdf": "1P9tklwdA97S-G0zKVge-Wd8pEbkD5En9",
+   "labZip": "11_J9OJ3sfEzbuo61VYQOCxOP8_ygxbQs"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Production RAG requires reliable ingestion, query serving, access control, observability, deployment, cost management, and operational recovery. The system must handle source changes, user growth, dependency failures, model changes, and evolving security requirements.",
+   "why": [
+    "Prototype success does not establish production reliability or security.",
+    "Data volume and query concurrency change latency and capacity requirements.",
+    "Source updates and permission changes must propagate consistently.",
+    "Monitoring and rollback are necessary to maintain quality over time."
+   ],
+   "flow": [
+    "Source connectors + scheduler",
+    "Durable ingestion queue",
+    "Parse / chunk / embed workers",
+    "Versioned index + metadata",
+    "Authenticated API + query service",
+    "Telemetry + feedback + operations"
+   ],
+   "pitfalls": [
+    "No plan for index rebuilds or model migrations.",
+    "Caching responses without including user permissions and source versions in cache keys.",
+    "Logging sensitive prompts or documents without a retention policy.",
+    "Scaling generation while ignoring ingestion backlog and vector-index capacity."
+   ],
+   "best": [
+    "Define service-level objectives for latency, availability, and quality.",
+    "Measure p50/p95 latency and cost by pipeline stage.",
+    "Use blue/green or versioned index rollout for risky changes.",
+    "Test backup restore, source deletion, ACL revocation, and provider outages."
+   ],
+   "take": "Production readiness is an operating model: security, reliability, versioning, monitoring, cost, and recovery are part of the architecture."
+  }
+ },
+ {
+  "lec": 17,
+  "section": 5,
+  "sectionTitle": "Evaluation, Optimization and Interviews",
+  "title": "Evaluation Metrics & Tools",
+  "key": "CH17_evaluation-metrics-and-tools",
+  "duration": "9:17",
+  "description": "How to evaluate a RAG system: retrieval metrics such as Precision@k, Recall@k, MRR and nDCG, answer metrics such as faithfulness and correctness, golden sets, human review, and a small evaluation harness in plain Python.",
+  "drive": {
+   "video": "1nfb8lkofOyYPeZgq87QtKGUHb2806Qsv",
+   "pptx": "17-9VDRkj-xBrD4CBCE5WSkLy8pBdvoN_",
+   "script": "1mffU9Gk-iAtB2QsGVLMqzAe0muM0fBT6",
+   "pdf": "1DNQc4q7hNjTeP0qSXIxqklYuQAcXlxsj",
+   "labZip": "1WaZQjRLd6C8wxknkdED_aS8FwrlpXL8X"
+  },
+  "code": true,
+  "notes": {
+   "concept": "RAG evaluation tests both the retrieval pipeline and the generated answer. Retrieval metrics measure whether relevant evidence appears in the candidate set and ranking. Answer metrics assess whether the response is relevant, faithful to evidence, complete, correct, and properly cited. Offline tests should be complemented by production monitoring and human review.",
+   "why": [
+    "A fluent response can hide a retrieval failure or unsupported claim.",
+    "Metrics make comparisons between chunking, embeddings, retrieval, prompts, and models more objective.",
+    "A representative golden set reveals regressions before deployment.",
+    "Online feedback exposes real-world questions that offline datasets may miss."
+   ],
+   "flow": [
+    "Golden question + expected evidence",
+    "Run versioned RAG pipeline",
+    "Score retrieval results",
+    "Score generated answer",
+    "Human review + error analysis",
+    "Tune and re-test"
+   ],
+   "pitfalls": [
+    "Using only one metric to represent the whole system.",
+    "Building a test set that does not reflect real user queries.",
+    "Trusting an automated evaluator without human calibration.",
+    "Changing the test set and system simultaneously, making comparisons unreliable."
+   ],
+   "best": [
+    "Maintain a versioned golden set with answerable and unanswerable questions.",
+    "Evaluate retrieval and generation independently, then end to end.",
+    "Review failures by category: parsing, chunking, retrieval, ranking, prompt, model, or source.",
+    "Calibrate automated judges against expert-reviewed samples."
+   ],
+   "take": "Measure whether the right evidence was found and whether the final answer used it correctly. Quality is multidimensional."
+  }
+ },
+ {
+  "lec": 18,
+  "section": 5,
+  "sectionTitle": "Evaluation, Optimization and Interviews",
+  "title": "Challenges & Optimization",
+  "key": "CH18_challenges-and-optimization",
+  "duration": "9:03",
+  "description": "Where RAG systems fail, how to trace a failure to its stage, a failure taxonomy for retrieval, hallucination, latency, cost, staleness and security, and a small Python demo of diagnosis, one-variable experiments and permission-aware caching.",
+  "drive": {
+   "video": "1jiLJtHly5owYpQYgw5NXwmuVfCTeULlV",
+   "pptx": "1qb_L0KiGiXL8eCGK9E9gA2HqRpP-_s8D",
+   "script": "171CLIysJqTFdkhfX6q8syFVlV298cPaE",
+   "pdf": "14Hw3cNOQHjtNJ8OGhVRqvsf1ZmOiMQhO",
+   "labZip": "1MYHJJ_jCxqePwJNuwVc5wiU4VgfaHA2T"
+  },
+  "code": true,
+  "notes": {
+   "concept": "RAG systems can fail at any stage: extraction may corrupt content, chunking may split meaning, retrieval may miss evidence, context may be noisy, generation may hallucinate, or operations may serve stale data. Optimization should begin with diagnosis and a measured baseline rather than random parameter changes.",
+   "why": [
+    "End-to-end quality is constrained by the weakest stage.",
+    "Latency and cost often come from several components, not only model generation.",
+    "Source drift and permission changes can silently degrade quality.",
+    "Targeted fixes prevent unnecessary complexity and regressions."
+   ],
+   "flow": [
+    "Observe failure / metric drift",
+    "Trace request and source lineage",
+    "Classify root cause",
+    "Change one component",
+    "Run regression + cost tests",
+    "Deploy gradually and monitor"
+   ],
+   "pitfalls": [
+    "Changing chunk size, embedding model, prompt, and top-k at the same time.",
+    "Optimizing latency while allowing retrieval recall to collapse.",
+    "Caching personalized answers without permission-aware keys.",
+    "Treating a model upgrade as a guaranteed quality improvement."
+   ],
+   "best": [
+    "Use traces and a failure taxonomy to identify root causes.",
+    "Change one major variable at a time and compare against a baseline.",
+    "Track quality, latency, cost, and safety together.",
+    "Keep a rollback path for every production optimization."
+   ],
+   "take": "Optimize from evidence. Diagnose the stage responsible, measure the trade-off, and protect quality while improving speed and cost."
+  }
+ },
+ {
+  "lec": 19,
+  "section": 5,
+  "sectionTitle": "Evaluation, Optimization and Interviews",
+  "title": "Interview Questions & Best Practices",
+  "key": "CH19_interview-questions-and-best-practices",
+  "duration": "9:01",
+  "description": "How to discuss RAG design in interviews and design reviews: a six-step answer structure, model answers to six common questions, a worked scenario about missing policy codes, and a Python benchmark of dense, lexical and hybrid retrieval.",
+  "drive": {
+   "video": "18VghgaQv6RmCrOFgo8KnUX8eABa2IcLw",
+   "pptx": "1wiCiR4uS73QA2Kcg1obmN3HLhSi04Vlg",
+   "script": "1KWY9XaLc02KF8fVvlnxRP8uxNGnF7zc6",
+   "pdf": "1RQf3Egfq4HlEmqwv4StjJ3gFmey3gCnd",
+   "labZip": "1Q1VIoxo594EekTePvhuqvpzcCsOaluIp"
+  },
+  "code": true,
+  "notes": {
+   "concept": "Strong RAG design discussions demonstrate end-to-end understanding: source preparation, chunking, embeddings, vector storage, retrieval, ranking, prompt construction, evaluation, security, and production operations. Interview answers should explain trade-offs and how decisions would be validated rather than presenting one configuration as universally correct.",
+   "why": [
+    "Architecture roles require explaining why a design fits a use case.",
+    "Real systems require debugging across multiple pipeline stages.",
+    "Security, evaluation, and operations distinguish production designs from demos.",
+    "Structured answers help communicate assumptions, trade-offs, and measurable outcomes."
+   ],
+   "flow": [
+    "Clarify requirements",
+    "Draw offline + online paths",
+    "Explain component choices",
+    "State trade-offs",
+    "Define evaluation",
+    "Cover security + operations"
+   ],
+   "pitfalls": [
+    "Naming tools without explaining the underlying architecture.",
+    "Claiming a particular chunk size or top-k is always best.",
+    "Ignoring permissions, freshness, and evaluation.",
+    "Confusing semantic similarity with evidence correctness."
+   ],
+   "best": [
+    "State assumptions and constraints before proposing a design.",
+    "Explain alternatives and why you chose one.",
+    "Use measurable success criteria and failure diagnosis.",
+    "Discuss security, observability, and rollback as first-class concerns."
+   ],
+   "take": "A strong RAG architect explains the reasoning behind design choices, how to measure them, and how to operate the system safely."
+  }
+ },
+ {
+  "lec": 20,
+  "section": 5,
+  "sectionTitle": "Evaluation, Optimization and Interviews",
+  "title": "Complete Summary & Key Takeaways",
+  "key": "CH20_complete-summary-and-key-takeaways",
+  "duration": "9:04",
+  "description": "The whole course in one lesson: RAG as a governed knowledge pipeline plus a controlled retrieval-and-generation service, the six themes of the twenty chapters, a six-step implementation roadmap, a safe first release, and a compact end-to-end pipeline in plain Python.",
+  "drive": {
+   "video": "14fzEkW0U3oQtbhQf5rW2rl1b2QlM7sxK",
+   "pptx": "1F3LrSKR9RcF62_BVqoNBPwIlV03a6HSY",
+   "script": "1UTpnZ5jsTggP9ng8qsqNwCh6QskzArkd",
+   "pdf": "1NWJLLS0H0qdgod2troEbnxqu-nPwfcB7",
+   "labZip": "1pXQdDuDP3Jab0PJBbNtG_o40WJj29dZi"
+  },
+  "code": true,
+  "notes": {
+   "concept": "A successful RAG solution is a governed knowledge pipeline connected to a controlled retrieval-and-generation service. It is not simply a vector database plus a prompt. The system must preserve source meaning and permissions, retrieve useful evidence, generate grounded answers, and continuously measure and improve outcomes.",
+   "why": [
+    "The full lifecycle prevents teams from over-focusing on model selection.",
+    "A phased roadmap reduces implementation risk and makes value measurable.",
+    "Clear ownership for sources, access, evaluation, and operations sustains quality.",
+    "The same principles apply whether the application is a simple assistant or a multi-step agent."
+   ],
+   "flow": [
+    "Discover use case + data",
+    "Build ingestion + index",
+    "Implement secure retrieval",
+    "Ground generation + citations",
+    "Evaluate + pilot",
+    "Operate + improve"
+   ],
+   "pitfalls": [
+    "Starting with an agent before basic retrieval is reliable.",
+    "Indexing all available content without source ownership or permission review.",
+    "Launching without a golden set, monitoring, or rollback plan.",
+    "Treating RAG as finished once the first demo works."
+   ],
+   "best": [
+    "Begin with a narrow use case and trusted sources.",
+    "Build ingestion and retrieval as independently testable pipelines.",
+    "Enforce access control before content reaches the model.",
+    "Evaluate every meaningful change and monitor production drift.",
+    "Expand to advanced retrieval, graph, or agentic patterns only when justified."
+   ],
+   "take": "Build RAG as an end-to-end product: trusted data in, authorized evidence retrieved, grounded answers out, and continuous measurement throughout."
+  }
+ }
+]
